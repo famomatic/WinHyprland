@@ -29,9 +29,10 @@ Item {
         delegate: Hotkey { keys: root.settings.hotkey; onActivated: root.toggle() }
     }
 
-    CpuMonitor { id: cpu; updateInterval: 1500 }
-    MemoryMonitor { id: mem; updateInterval: 2000 }
-    GpuMonitor { id: gpu; updateInterval: 1500 }
+    // 오버레이가 닫혀 있는 동안은 드물게만 읽는다 (모니터마다 하나씩 계속 도는 것을 막는다)
+    CpuMonitor { id: cpu; updateInterval: win.shown ? 1500 : 15000 }
+    MemoryMonitor { id: mem; updateInterval: win.shown ? 2000 : 15000 }
+    GpuMonitor { id: gpu; updateInterval: win.shown ? 1500 : 15000 }
     NowPlaying { id: nowPlaying; positionInterval: win.shown ? 1000 : 10000 }
 
     readonly property var saved: { try { return JSON.parse(Config.store.overlayJson) } catch (e) { return ({}) } }

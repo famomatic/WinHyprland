@@ -25,7 +25,7 @@ Item {
         id: lv
         source: Config.store.audioSource !== "" ? Config.store.audioSource : "auto"
         bands: root.levelBands
-        framerate: 60
+        framerate: 30
         running: root.visible
         // 설정 앱 값(0.5~3)을 서비스 값(0~100, 50 이 보통)으로 바꾼다
         sensitivity: Math.max(0, Math.min(100, Math.round(Config.store.desktopVisualizerSensitivity * 40)))
@@ -66,7 +66,6 @@ Item {
                 radius: 2
                 antialiasing: true
                 color: Qt.tint(Appearance.colors.colPrimaryContainer, Qt.alpha(Appearance.colors.colPrimary, Math.min(1, 0.3 + v)))
-                Behavior on height { NumberAnimation { duration: 150 } }
             }
         }
     }
@@ -94,7 +93,6 @@ Item {
                     GradientStop { position: 1; color: root.tones[2] }
                 }
                 opacity: 0.6 + 0.4 * v
-                Behavior on height { NumberAnimation { duration: 90 } }
             }
         }
     }
@@ -199,7 +197,6 @@ Item {
                     height: 4 + root.lvl(index) * root.ringSize * 0.16
                     antialiasing: true
                     color: Qt.tint(root.tones[0], Qt.alpha(root.tones[1], index / root.bands))
-                    Behavior on height { NumberAnimation { duration: 60 } }
                 }
             }
         }
