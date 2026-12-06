@@ -25,7 +25,7 @@ Item {
         id: lv
         source: Config.store.audioSource !== "" ? Config.store.audioSource : "auto"
         bands: root.levelBands
-        framerate: 30
+        framerate: Math.max(10, Math.min(60, Config.store.desktopVisualizerFps))
         running: root.visible
         // 설정 앱 값(0.5~3)을 서비스 값(0~100, 50 이 보통)으로 바꾼다
         sensitivity: Math.max(0, Math.min(100, Math.round(Config.store.desktopVisualizerSensitivity * 40)))

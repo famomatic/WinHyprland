@@ -42,6 +42,9 @@ QtObject {
         property int barVizHeight: 18
         property int barVizWidth: 2
         property int barVizSensitivity: 55
+        // 소리 막대 갱신 속도(초당 프레임). 바 소리 막대와 다이내믹 아일랜드는 barVizFps, 바탕화면 소리 막대는 desktopVisualizerFps
+        property int barVizFps: 30
+        property int desktopVisualizerFps: 30
         // 스펙트럼이 소리를 듣는 출력 장치. "auto" 는 Windows 기본 장치. Voicemeeter 를 쓰면 실제 음악이 나가는 장치 이름을 Windows 소리 설정에 보이는 그대로 적는다
         // 예: Voicemeeter AUX Input(VB-Audio Voicemeeter VAIO)
         property string audioSource: "auto"

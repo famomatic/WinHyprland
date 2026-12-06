@@ -35,7 +35,7 @@ Item {
         reverse: root.mirrored     // 뒤집으면 고음이 왼쪽, 저음이 오른쪽
         sensitivity: root.settings.sensitivity
         smoothness: 50
-        framerate: 30
+        framerate: Math.max(10, Math.min(60, Config.store.barVizFps))
         // 소리가 날 때만 분석한다 (playing 은 분석을 꺼도 계속 갱신된다)
         running: root.visible && lv.playing
     }

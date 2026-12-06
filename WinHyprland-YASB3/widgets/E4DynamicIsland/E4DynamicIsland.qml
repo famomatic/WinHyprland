@@ -29,7 +29,7 @@ Item {
     AudioInput { id: mic }
     NowPlaying { id: nowPlaying; positionInterval: 2000 }
     NotificationCenter { id: center; onNotificationsChanged: root.checkNotifs() }
-    AudioLevels { id: levels; source: Config.store.audioSource !== "" ? Config.store.audioSource : "auto"; bands: 6; framerate: 30; running: root.mode === "media" && nowPlaying.playing }
+    AudioLevels { id: levels; source: Config.store.audioSource !== "" ? Config.store.audioSource : "auto"; bands: 6; framerate: Math.max(10, Math.min(60, Config.store.barVizFps)); running: root.mode === "media" && nowPlaying.playing }
 
     property date now: new Date()
     Timer { interval: 1000; running: true; repeat: true; onTriggered: root.now = new Date() }

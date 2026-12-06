@@ -72,7 +72,7 @@ Item {
     // 내 프리셋: end4\presets\<이름>.json + 그 때의 배경화면 복사본. 목록은 end4\presets\index.json
     // 온라인: github.com/pctrade/end4-pCpresets (end4-pC 프리셋 모음). 색·투명도·바·독·바탕화면 위젯과 배경화면을 옮겨 온다
     readonly property var presetKeys: ["seedColor", "schemeVariant", "darkMode", "backgroundTransparency", "contentTransparency",
-        "barStyle", "barGroupColor", "barShowBackground", "barVisualizer", "barVizBands", "barVizHeight", "barVizWidth", "barVizSensitivity", "resourcesStyle", "clock24h", "dockPinned", "dockIconSize",
+        "barStyle", "barGroupColor", "barShowBackground", "barVisualizer", "barVizBands", "barVizHeight", "barVizWidth", "barVizSensitivity", "barVizFps", "resourcesStyle", "clock24h", "dockPinned", "dockIconSize",
         "desktopClock", "desktopClockStyle", "desktopWeather", "desktopMedia", "desktopResources", "autoColorFromWallpaper", "wallpaperAnimation",
         "desktopCalendar", "desktopNotes", "desktopTodo", "desktopTimers", "desktopWorldClock", "desktopWorldZones", "desktopVisualizer",
         "desktopUserCard", "desktopImages", "desktopCustomText", "desktopCustomTextValue", "desktopWidgetsJson", "desktopWidgetsLocked",
@@ -81,7 +81,7 @@ Item {
         "desktopClockColor", "desktopClockShowDate", "desktopClockFont", "desktopClockFontSize", "desktopClockFontWeight", "desktopClockVertical",
         "desktopClockPixelVertical", "desktopClockDailyVariant", "desktopClockCookieSides", "desktopClockCookieDate", "desktopClockOnlyLocked",
         "desktopMediaSize", "desktopMediaShape", "desktopMediaControls", "desktopMediaTitles", "desktopWeatherSize", "desktopResourcesVertical",
-        "desktopVisualizerStyle", "desktopVisualizerHeight", "desktopVisualizerRing", "desktopVisualizerSensitivity",
+        "desktopVisualizerStyle", "desktopVisualizerHeight", "desktopVisualizerRing", "desktopVisualizerSensitivity", "desktopVisualizerFps",
         "desktopSticker", "desktopStickerPath", "desktopStickerSize", "desktopStickerRotation", "desktopStickerOutlineColor", "desktopStickerOutlineWidth",
         "desktopCustomImage", "desktopCustomImagePath", "desktopCustomImageShape", "desktopCustomImageSize",
         "desktopImageCard", "desktopImageCardPath", "desktopImageCardSize", "desktopBlurWidgets", "desktopWidgetBlur", "desktopWidgetShadow",
@@ -482,7 +482,7 @@ Item {
         property string desc: ""
         default property alias control: holder.data
         width: parent ? parent.width : 0
-        implicitHeight: Math.max(56, textCol.implicitHeight + 20)
+        implicitHeight: Math.max(56, textCol.implicitHeight + 20, holder.height + 20)
         radius: Appearance.rounding.normal
         color: Appearance.colors.colLayer1
         Column {
@@ -1021,6 +1021,8 @@ Item {
                             onMoved: (v) => root.cfg.barVizWidth = Math.round(v) }
                         SliderRow { visible: root.cfg.barVisualizer; title: "스펙트럼 민감도"; from: 10; to: 100; value: root.cfg.barVizSensitivity
                             onMoved: (v) => root.cfg.barVizSensitivity = Math.round(v) }
+                        SliderRow { visible: root.cfg.barVisualizer; title: "스펙트럼 FPS"; desc: "높을수록 부드럽지만 CPU 를 더 쓴다 (다이내믹 아일랜드도 같이 적용)"; from: 10; to: 60; step: 5; unit: " fps"; value: root.cfg.barVizFps
+                            onMoved: (v) => root.cfg.barVizFps = Math.round(v) }
                         ChoiceRow { title: "시스템 게이지"; current: root.cfg.resourcesStyle
                             options: [{ v: "outline", t: "테두리" }, { v: "filled", t: "채움" }]
                             onPicked: (v) => root.cfg.resourcesStyle = v }
@@ -1175,6 +1177,8 @@ Item {
                             onMoved: (v) => root.cfg.desktopVisualizerRing = v }
                         SliderRow { visible: root.cfg.desktopVisualizer; title: "민감도"; from: 0.5; to: 3; step: 0.1; decimals: 1; value: root.cfg.desktopVisualizerSensitivity
                             onMoved: (v) => root.cfg.desktopVisualizerSensitivity = v }
+                        SliderRow { visible: root.cfg.desktopVisualizer; title: "FPS"; desc: "높을수록 부드럽지만 CPU 를 더 쓴다"; from: 10; to: 60; step: 5; unit: " fps"; value: root.cfg.desktopVisualizerFps
+                            onMoved: (v) => root.cfg.desktopVisualizerFps = Math.round(v) }
 
                         Section { text: "사진 · 스티커 · 문구" }
                         SwitchRow { title: "사진 (돌아가며)"; desc: "폴더의 사진을 돌아가며 보여 준다. 오른쪽 클릭: 다음 사진"; checked: root.cfg.desktopImages; onToggled: root.cfg.desktopImages = !root.cfg.desktopImages }
