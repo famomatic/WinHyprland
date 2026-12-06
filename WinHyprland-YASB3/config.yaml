@@ -1,0 +1,60 @@
+# ============================================================
+# WinHyprland - YASB 3 설정 (end4-pC 이식판)
+# 위치: %USERPROFILE%\.config\yasb\config.yaml
+# 저장하면 바로 다시 그려진다.
+# 예전 Catppuccin 알약 바로 돌아가려면 config-hypr.yaml 을 config.yaml 로 바꿔 쓴다.
+# ============================================================
+update_check: true
+theme: end4
+
+bars:
+  end4:
+    layout: end4
+    screens:
+      - "**"                 # 모든 모니터
+    edge: top
+    thickness: 40            # end4 기본 바 높이
+    margin:                  # hug 스타일은 0. float 스타일이면 top/left/right 를 5 정도로
+      top: 0
+      left: 0
+      right: 0
+    reserve_space: true
+    always_on_top: true
+    hide_on_fullscreen: true # 발로란트 등 전체 화면에서는 숨김
+    backdrop: true
+    animation:
+      type: slide
+      duration: 200
+    widgets:
+      left:
+        - E4LeftButton       # 왼쪽 사이드바 (오른쪽 클릭: 개요)
+        - E4ActiveWindow     # 앱 이름 / 창 제목
+        - E4Resources        # 메모리, CPU, GPU 원형 게이지
+        - E4Media            # 재생 게이지 + 제목 • 아티스트 (누르면 미디어 패널)
+      center:                # 워크스페이스가 화면 정중앙에 오도록 가운데에는 이 셋만 둔다 (원본 프리셋 middleLayout 과 같다)
+        - E4BarVisualizer    # 스펙트럼 (왼쪽, 설정 앱 > 바 에서 끌 수 있다)
+        - E4Workspaces       # 워크스페이스 (누르면 모든 모니터 전환)
+        - E4BarVisualizerR   # 스펙트럼 (오른쪽, 뒤집힘)
+      right:
+        - E4Clock            # 시계 • 날짜 (누르면 오른쪽 사이드바)
+        - E4UtilButtons      # 캡처, 마이크, 다크 모드
+        - E4NetSpeed         # 내려받기/올리기 속도 (마우스를 올리면 그래프)
+        - Systray
+        - E4SystemIcons      # 방해 금지 / 블루투스 / 네트워크 / 소리
+      hidden:
+        - E4SidebarRight     # 오른쪽 사이드바 (시계·상태 아이콘 클릭, Ctrl+Alt+N)
+        - E4MediaPanel       # 미디어 패널 + 가사 (바의 미디어 왼쪽 클릭)
+        - E4NotificationPopup # 새 알림 팝업
+        - E4Osd              # 볼륨·마이크·밝기 표시
+        - E4Session          # 전원 메뉴 화면 (사이드바 전원 버튼, Ctrl+Alt+End)
+        - E4Dock             # 아래쪽 독
+        - E4ScreenCorners    # 둥근 화면 모서리 + 화면 테두리(설정 앱)
+        - E4SidebarLeft      # 왼쪽 사이드바: AI, 번역, 미디어 (맨 왼쪽 버튼, Ctrl+Alt+A)
+        - E4Overview         # 개요: 워크스페이스 + 검색 (맨 왼쪽 버튼 오른쪽 클릭, Ctrl+Alt+W)
+        - E4DesktopWidgets   # 바탕화면 시계·날씨·미디어
+        - E4WallpaperSelector # 배경화면 고르기 + 테마 색 + 잠금 화면 그림 (Ctrl+Alt+T)
+        - E4IdleLock         # 대기 화면 (가짜 잠금 화면 -> 건드리면 진짜 Windows 잠금)
+        - E4Settings         # 설정 앱 (사이드바 톱니바퀴, Ctrl+Alt+I)
+        - E4Overlay          # 오버레이 + 조준점 (Ctrl+Alt+G)
+        - E4ScreenTranslator # 화면 번역 (Ctrl+Alt+X)
+        - E4Dropover         # 드롭 선반 (화면 오른쪽 가장자리)

@@ -1,0 +1,21 @@
+singleton Config 1.0 Config.qml
+singleton ColorUtils 1.0 ColorUtils.qml
+singleton Appearance 1.0 Appearance.qml
+singleton Icons 1.0 Icons.qml
+StyledText 1.0 StyledText.qml
+MaterialSymbol 1.0 MaterialSymbol.qml
+RippleButton 1.0 RippleButton.qml
+CircularProgress 1.0 CircularProgress.qml
+BarGroup 1.0 BarGroup.qml
+StyledToolTip 1.0 StyledToolTip.qml
+singleton GlobalStates 1.0 GlobalStates.qml
+StyledSlider 1.0 StyledSlider.qml
+StyledSwitch 1.0 StyledSwitch.qml
+QuickToggle 1.0 QuickToggle.qml
+NotificationGroup 1.0 NotificationGroup.qml
+CalendarWidget 1.0 CalendarWidget.qml
+TodoWidget 1.0 TodoWidget.qml
+TimerWidget 1.0 TimerWidget.qml
+MediaCard 1.0 MediaCard.qml
+SidebarDialog 1.0 SidebarDialog.qml
+singleton LyricsStore 1.0 LyricsStore.qml

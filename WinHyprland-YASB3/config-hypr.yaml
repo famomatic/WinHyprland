@@ -1,0 +1,42 @@
+# ============================================================
+# WinHyprland - YASB 3 설정
+# 위치: %USERPROFILE%\.config\yasb\config.yaml
+# 저장하면 바로 다시 그려진다.
+# ============================================================
+update_check: true
+theme: catppuccin-mocha
+
+bars:
+  hypr:
+    layout: hypr
+    screens:
+      - "**"                 # 모든 모니터
+    edge: top
+    thickness: 36
+    margin:
+      top: 6
+      left: 8
+      right: 8
+    reserve_space: true      # 창이 바 아래로 들어가지 않게
+    always_on_top: true      # hide_on_fullscreen에 필요
+    hide_on_fullscreen: true # 발로란트 등 전체 화면에서는 숨김
+    backdrop: true           # 섬과 팝업 뒤를 블러 (Windows 11)
+    animation:
+      type: slide
+      duration: 200
+    widgets:
+      left:
+        - GlazewmWorkspaces  # Astur 워크스페이스 (astur.conf: status_bar = yasb)
+      media:
+        - Media              # 별도 알약, 배경에 흐린 앨범 아트
+        - MediaControls      # 이전 / 재생·정지 / 다음
+      center:
+        - Dashboard          # 시계. 누르면 알림 + 달력 + 날씨
+      right:
+        - Weather            # 누르면 7일 예보 + 시간별 그래프
+        - Stats              # 네트워크 ↓↑, GPU, CPU, RAM (폭 고정, 숫자 오른쪽 정렬)
+        - Volume
+        - Systray
+        - ControlCenter      # 누르면 제어 센터
+      hidden:
+        - Toasts             # 새 알림을 오른쪽 위에 Hyprland 스타일로 띄움 (바에는 안 보임)
