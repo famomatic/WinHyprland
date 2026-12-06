@@ -40,9 +40,12 @@ Item {
             if (root.pomoRun) {
                 root.pomoLeft -= dt
                 if (root.pomoLeft <= 0) {
-                    if (!root.pomoBreak) root.pomoCount++
-                    root.pomoBreak = !root.pomoBreak
-                    root.pomoLeft = (root.pomoBreak ? Config.store.pomodoroBreak : Config.store.pomodoroFocus) * 60
+                    // 절전 등으로 한 틱에 여러 단계가 지났으면 넘친 시간을 다음 단계에서 빼며 끝까지 넘긴다 (알림은 마지막 한 번만)
+                    for (let i = 0; i < 100 && root.pomoLeft <= 0; i++) {
+                        if (!root.pomoBreak) root.pomoCount++
+                        root.pomoBreak = !root.pomoBreak
+                        root.pomoLeft += Math.max(60, (root.pomoBreak ? Config.store.pomodoroBreak : Config.store.pomodoroFocus) * 60)
+                    }
                     Notifier.toast("집중 타이머", root.pomoBreak ? "쉴 시간이에요" : "다시 집중할 시간이에요")
                 }
             }
