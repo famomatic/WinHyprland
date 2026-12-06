@@ -93,6 +93,16 @@ static class HideTaskbar
         {
             if (!created) return 0;   // 이미 실행 중
             bool autoHideSet = false;
+            // 정상적으로 끝날 때(로그오프 등)는 작업 표시줄을 되돌려 놓는다. (강제 종료는 hidetaskbar.exe show 로 되돌린다)
+            AppDomain.CurrentDomain.ProcessExit += delegate (object sender, EventArgs e)
+            {
+                try
+                {
+                    SetAutoHide(false);
+                    foreach (var h in Taskbars()) ShowWindow(h, SW_SHOWNOACTIVATE);
+                }
+                catch (Exception) { }
+            };
             while (true)
             {
                 var bars = Taskbars();

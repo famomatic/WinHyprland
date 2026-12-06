@@ -64,7 +64,7 @@ Item {
     onRevealedChanged: place()
     Timer { id: placeTimer; interval: 300; onTriggered: root.place() }
     // 숨은 동안 감지 띠가 제자리에 있는지 가끔 확인
-    Timer { interval: 3000; repeat: true; running: trigger.visible; onTriggered: { const s = root.Screen; if (trigger.y !== Math.round(s.virtualY + s.height - 6) || trigger.height !== 6) root.place(); else trigger.raise() } }
+    Timer { interval: 10000; repeat: true; running: trigger.visible; onTriggered: { const s = root.Screen; if (trigger.y !== Math.round(s.virtualY + s.height - 6) || trigger.height !== 6) root.place(); else trigger.raise() } }
     Timer { interval: 1500; running: true; onTriggered: root.place() }
     Timer { interval: 4000; running: true; onTriggered: root.place() }
 

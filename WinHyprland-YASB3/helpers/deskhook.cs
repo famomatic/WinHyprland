@@ -106,6 +106,7 @@ class DeskHook
         int size = Marshal.SizeOf(typeof(LVHITTESTINFO));
         IntPtr remote = VirtualAllocEx(proc, IntPtr.Zero, (UIntPtr)size, 0x3000, 0x04);
         bool hit = true;
+        IntPtr tmp = IntPtr.Zero;
         try
         {
             if (remote == IntPtr.Zero) return true;
@@ -113,21 +114,22 @@ class DeskHook
             info.pt = pt;
             info.iItem = -1;
             byte[] buf = new byte[size];
-            IntPtr tmp = Marshal.AllocHGlobal(size);
+            tmp = Marshal.AllocHGlobal(size);
             Marshal.StructureToPtr(info, tmp, false);
             Marshal.Copy(tmp, buf, 0, size);
             UIntPtr n;
             WriteProcessMemory(proc, remote, buf, (UIntPtr)size, out n);
             IntPtr res;
-            SendMessageTimeout(list, LVM_HITTEST, IntPtr.Zero, remote, 0x0002, 300, out res);
+            SendMessageTimeout(list, LVM_HITTEST, IntPtr.Zero, remote, 0x0002, 100, out res);
             ReadProcessMemory(proc, remote, buf, (UIntPtr)size, out n);
             Marshal.Copy(buf, 0, tmp, size);
             info = (LVHITTESTINFO)Marshal.PtrToStructure(tmp, typeof(LVHITTESTINFO));
-            Marshal.FreeHGlobal(tmp);
             hit = info.iItem >= 0;
         }
+        catch (Exception) { hit = true; }   // 모르면 Windows 에 맡긴다
         finally
         {
+            if (tmp != IntPtr.Zero) Marshal.FreeHGlobal(tmp);
             if (remote != IntPtr.Zero) VirtualFreeEx(proc, remote, UIntPtr.Zero, 0x8000);
             CloseHandle(proc);
         }
@@ -186,6 +188,8 @@ class DeskHook
     {
         IntPtr hwnd = FindWindow(null, title);
         if (hwnd == IntPtr.Zero) return;
+        // 이미 붙어 있으면 끝 (FindWorker 는 Progman 에 메시지를 보내므로 2초마다 부르면 바탕화면이 흔들릴 수 있다)
+        if (attachedTo != IntPtr.Zero && attachedTo != (IntPtr)(-1) && GetParent(hwnd) == attachedTo) return;
         IntPtr worker = FindWorker();
         if (worker == IntPtr.Zero) { if (attachedTo != (IntPtr)(-1)) Say("attach-fail noworker"); attachedTo = (IntPtr)(-1); return; }
         if (GetParent(hwnd) == worker) return;
@@ -222,7 +226,13 @@ class DeskHook
         hookRef = Hook;
         using (Process p = Process.GetCurrentProcess())
         using (ProcessModule m = p.MainModule)
-            SetWindowsHookEx(WH_MOUSE_LL, hookRef, GetModuleHandle(m.ModuleName), 0);
+        {
+            if (SetWindowsHookEx(WH_MOUSE_LL, hookRef, GetModuleHandle(m.ModuleName), 0) == IntPtr.Zero)
+            {
+                Say("hook-fail");
+                if (title == null) return;   // 붙이기만 할 일도 없으면 끝낸다
+            }
+        }
         Say("ready");
         MSG msg;
         while (GetMessage(out msg, IntPtr.Zero, 0, 0) > 0) { }

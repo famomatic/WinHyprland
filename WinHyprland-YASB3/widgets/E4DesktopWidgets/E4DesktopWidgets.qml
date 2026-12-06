@@ -301,6 +301,9 @@ Item {
     readonly property bool catcherWanted: root.primary && root.catcherReady && (root.bgEffects || (Config.store.desktopMenu && !root.hookReady))
     readonly property string hookExe: Environment.value("APPDATA") + "\\Astur\\deskhook.exe"
     property bool hookReady: false
+    // 도우미가 "ready" 도 못 보내고 계속 죽으면 (exe 가 깨졌을 때 등) 5번까지만 다시 띄운다
+    property int hookFails: 0
+    function restartHook() { if (++hookFails <= 5) hookRestart.restart() }
     Process {
         id: hook
         command: root.primary && FileStore.exists(root.hookExe) ? [root.hookExe, "end4 Desktop", Config.store.desktopMenu ? "menu" : "nomenu"] : ""
@@ -308,14 +311,14 @@ Item {
         format: "lines"
         onReceived: (value) => {
             const parts = String(value).trim().split(" ")
-            if (parts[0] === "ready") root.hookReady = true
+            if (parts[0] === "ready") { root.hookReady = true; root.hookFails = 0 }
             else if (parts[0] === "menu" && Config.store.desktopMenu) {
                 const dpr = catcher.screen ? catcher.screen.devicePixelRatio : 1
                 menuWin.openAt(parseInt(parts[1]) / dpr, parseInt(parts[2]) / dpr)
             } else if (parts[0] === "click") menuWin.close()
         }
-        onFinished: { root.hookReady = false; hookRestart.restart() }
-        onFailed: { root.hookReady = false; hookRestart.restart() }
+        onFinished: { root.hookReady = false; root.restartHook() }
+        onFailed: { root.hookReady = false; root.restartHook() }
     }
     Timer { id: hookRestart; interval: 5000; onTriggered: if (hook.command !== "") hook.run() }
     // 도우미가 없으면 한 번 만들어 본다 (.NET Framework 의 csc 로, helpers\deskhook.cs -> %APPDATA%\Astur\deskhook.exe)

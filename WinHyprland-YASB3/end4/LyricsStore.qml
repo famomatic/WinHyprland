@@ -27,7 +27,7 @@ QtObject {
     function matches(d, t, a) {
         const n = String(d.trackName || d.name || "").toLowerCase()
         const ar = String(d.artistName || "").toLowerCase()
-        return n.indexOf(t.toLowerCase()) >= 0 || t.toLowerCase().indexOf(n) >= 0 || (a !== "" && ar.indexOf(a.toLowerCase()) >= 0)
+        return (n !== "" && (n.indexOf(t.toLowerCase()) >= 0 || t.toLowerCase().indexOf(n) >= 0)) || (a !== "" && ar.indexOf(a.toLowerCase()) >= 0)
     }
 
     // q = normalize() 결과. 끝나면 cb(found 또는 null) 를 부른다 (캐시에 있으면 바로)
@@ -40,8 +40,12 @@ QtObject {
         if (q.a !== "" && duration > 0) urls.push("https://lrclib.net/api/get?track_name=" + enc(q.tt) + "&artist_name=" + enc(q.a) + "&duration=" + Math.round(duration))
         if (q.a !== "") urls.push("https://lrclib.net/api/search?track_name=" + enc(q.tt) + "&artist_name=" + enc(q.a))
         urls.push("https://lrclib.net/api/search?q=" + enc((q.tt + " " + q.a).trim()))
+        let transient = false   // 통신 실패(연결 안 됨, 5xx, 429)가 있었으면 "없음"을 캐시하지 않는다 (다음에 다시 시도)
         const finish = (found) => {
-            cache[q.key] = found
+            if (found || !transient) {
+                if (Object.keys(cache).length >= 200) cache = ({})   // 가사 전문이 끝없이 쌓이지 않게
+                cache[q.key] = found
+            }
             const list = waiting[q.key] || []
             delete waiting[q.key]
             for (const f of list) f(found)
@@ -52,6 +56,7 @@ QtObject {
             x.onreadystatechange = () => {
                 if (x.readyState !== XMLHttpRequest.DONE) return
                 let found = null
+                if (x.status === 0 || x.status === 429 || x.status >= 500) transient = true
                 if (x.status === 200) {
                     try {
                         const d = JSON.parse(x.responseText)

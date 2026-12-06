@@ -82,9 +82,10 @@ Item {
         id: player
         positionInterval: popup.visible ? 1000 : 5000
     }
-    CpuMonitor { id: cpu; updateInterval: 2000 }
-    MemoryMonitor { id: memory; updateInterval: 3000 }
-    GpuMonitor { id: gpu; updateInterval: 2000 }
+    // 팝업이 닫혀 있는 동안은 드물게만 읽는다
+    CpuMonitor { id: cpu; updateInterval: popup.visible ? 2000 : 15000 }
+    MemoryMonitor { id: memory; updateInterval: popup.visible ? 3000 : 15000 }
+    GpuMonitor { id: gpu; updateInterval: popup.visible ? 2000 : 15000 }
     DisplayBrightness {
         id: brightness
         window: root.Window.window

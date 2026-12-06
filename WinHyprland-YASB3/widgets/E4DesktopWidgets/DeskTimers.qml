@@ -27,20 +27,30 @@ Item {
     property bool cdRun: false
     property int cdLeft: 0
 
+    // 틱 횟수가 아니라 실제 흐른 시간으로 줄인다 (절전이나 지연이 있어도 시간이 밀리지 않게)
+    property real lastTick: 0
+    readonly property bool ticking: pomoRun || cdRun
+    onTickingChanged: if (ticking) lastTick = Date.now()
     Timer {
         interval: 1000; repeat: true; running: root.pomoRun || root.cdRun
         onTriggered: {
+            const nowMs = Date.now()
+            const dt = Math.max(1, Math.round((nowMs - root.lastTick) / 1000))
+            root.lastTick = nowMs
             if (root.pomoRun) {
-                root.pomoLeft--
+                root.pomoLeft -= dt
                 if (root.pomoLeft <= 0) {
-                    if (!root.pomoBreak) root.pomoCount++
-                    root.pomoBreak = !root.pomoBreak
-                    root.pomoLeft = (root.pomoBreak ? Config.store.pomodoroBreak : Config.store.pomodoroFocus) * 60
+                    // 절전 등으로 한 틱에 여러 단계가 지났으면 넘친 시간을 다음 단계에서 빼며 끝까지 넘긴다 (알림은 마지막 한 번만)
+                    for (let i = 0; i < 100 && root.pomoLeft <= 0; i++) {
+                        if (!root.pomoBreak) root.pomoCount++
+                        root.pomoBreak = !root.pomoBreak
+                        root.pomoLeft += Math.max(60, (root.pomoBreak ? Config.store.pomodoroBreak : Config.store.pomodoroFocus) * 60)
+                    }
                     Notifier.toast("집중 타이머", root.pomoBreak ? "쉴 시간이에요" : "다시 집중할 시간이에요")
                 }
             }
             if (root.cdRun) {
-                root.cdLeft--
+                root.cdLeft -= dt
                 if (root.cdLeft <= 0) { root.cdLeft = 0; root.cdRun = false; Notifier.toast("타이머", "카운트다운이 끝났어요") }
             }
         }
