@@ -35,7 +35,7 @@ Item {
             GlobalStates.wallpaperRev++
             bustStep = 0; bustTimer.interval = 1200; bustTimer.restart()
             if (root.pendingSeed !== "") { Config.store.seedColor = root.pendingSeed; root.pendingSeed = ""; root.extractColor(path, true) }
-            else if (Config.store.autoColorFromWallpaper) root.extractColor(path)
+            else if (Config.store.autoColorFromWallpaper) root.extractAuto(path)
             if (Config.store.lockScreenSync) root.syncLockScreen(path)
             // 모니터 배율이 다르면 바꾼 직후 Windows 배경이 1/배율 폭 타일로 틀어지는 일이 있어, 전환이 끝난 뒤 같은 그림을 한 번 더 지정한다
             fixPath = String(path); fixTimer.restart()
@@ -120,19 +120,59 @@ Item {
     Connections { target: Appearance; function onTargetSchemeChanged() { asturTimer.restart() } }
 
     // ---------------------------------------------------------------- 대표 색 뽑기 (matugen 대신)
-    // 그림을 48x48 로 줄여 색상(hue)별로 채도·밝기 가중치를 모으고, 가장 무거운 색상 묶음의 평균색을 씨앗 색으로 쓴다.
+    // 그림을 64x64 로 줄여 HCT 색상(hue)별로 비율·채도를 모으고, 점수가 가장 높은 색상 묶음의 평균색을 씨앗 색으로 쓴다.
+    // 동적 배경(Hillview)이 돌고 있으면 정지 이미지 파일 대신 Hillview 의 프레임(/frame/0.jpg)에서 뽑고, 5분마다 다시 뽑는다.
     property string probeUrl: ""
     property bool extracting: false
     property bool onlyScheme: false     // 씨앗 색은 그대로 두고 자동 방식만 정할 때
+    property bool fromLive: false       // Hillview 프레임에서 뽑는 중 (색 변화가 작으면 무시한다)
+    readonly property real liveMinDeltaE: 2.5   // 이보다 덜 달라지면 무시 (잡음 방지). 서서히 변하는 하늘은 5분마다 쌓여 이 값을 넘으면 반영된다
+    readonly property int liveFadeMs: 60000     // Hillview 색을 따라갈 때는 1분에 걸쳐 천천히 넘어간다
+    // Hillview 가 떠서 프레임을 그리고 있나. 직접 3초마다 /info 를 본다 (켜졌다 꺼졌다 켜져도 따라간다)
+    property bool liveActive: false
+    readonly property string hvBase: "http://127.0.0.1:" + Config.store.desktopLiveApiPort
+    property int liveRetries: 0
+    function pollHillview() {
+        const x = new XMLHttpRequest()
+        x.onreadystatechange = function () {
+            if (x.readyState !== XMLHttpRequest.DONE) return
+            let ok = false
+            if (x.status === 200) {
+                try { const m = JSON.parse(x.responseText).monitors; ok = !!(m && m.length > 0 && m[0].rendering) } catch (e) {}
+            }
+            if (root.liveActive !== ok) root.liveActive = ok
+        }
+        x.open("GET", root.hvBase + "/info")
+        x.send()
+    }
+    Timer { interval: 3000; repeat: true; triggeredOnStart: true; running: root.primary && Config.store.autoColorFromWallpaper; onTriggered: root.pollHillview() }
+    // 켜질 때마다(처음·꺼졌다 다시 켜짐) 프레임이 안정될 때까지 잠깐 기다렸다가 바로 뽑는다.
+    onLiveActiveChanged: { liveRetries = 0; if (liveActive) liveKick.restart() }
+    Timer { id: liveKick; interval: 1500; onTriggered: root.extractLive() }
     function extractColor(path, schemeOnly) {
-        onlyScheme = schemeOnly === true
+        fromLive = false
+        startProbe(String(path).indexOf("file:") === 0 ? path : "file:///" + String(path).replace(/\\/g, "/"), schemeOnly === true)
+    }
+    // 자동으로 뽑을 때: Hillview 가 돌고 있으면 그 프레임, 아니면 그림 파일
+    function extractAuto(path) { if (liveActive) extractLive(); else extractColor(path) }
+    function extractLive() {
+        if (!liveActive || extracting) return
+        fromLive = true
+        startProbe(hvBase + "/frame/0.jpg?c=" + Date.now(), false)
+    }
+    function startProbe(url, schemeOnly) {
+        onlyScheme = schemeOnly
         extracting = true
         probeWin.visible = true
         probeGiveUp.restart()
-        const url = String(path).indexOf("file:") === 0 ? path : "file:///" + String(path).replace(/\\/g, "/")
         probeUrl = url
         if (canvas.isImageLoaded(url)) canvas.requestPaint()
         else canvas.loadImage(url)
+    }
+    Timer {
+        interval: 300000; repeat: true
+        running: root.primary && Config.store.autoColorFromWallpaper && root.liveActive
+        onTriggered: root.extractLive()
     }
     // 숨은 칸의 Canvas 는 그려지지 않으므로, 뽑는 동안만 화면 맨 아래 귀퉁이에 거의 투명한 작은 창을 띄워 그 안에서 그린다
     Window {
@@ -156,16 +196,30 @@ Item {
                 ctx.drawImage(root.probeUrl, 0, 0, width, height)
                 const px = ctx.getImageData(0, 0, width, height).data
                 // matugen 처럼 색상별 비율과 채도로 점수를 매겨 고른다 (ColorUtils.seedFromPixels)
-                // 자동 방식: 색이 적은 그림이면 차분(neutral), 아니면 기본(tonalspot)
-                Config.store.schemeAutoResolved = ColorUtils.colorfulness(px) < 40 ? "neutral" : "tonalspot"
-                if (!root.onlyScheme) Config.store.seedColor = ColorUtils.seedFromPixels(px)
+                // 자동 방식: 색이 적은 그림이면 차분(neutral), 아니면 기본(tonalspot). 밝기와 무관한 OKLab 채도로 잰다
+                const seed = root.onlyScheme ? "" : ColorUtils.seedFromPixels(px)
+                const scheme = ColorUtils.colorfulness(px) < ColorUtils.neutralBelow ? "neutral" : "tonalspot"
+                if (root.fromLive && ColorUtils.deltaE(seed, Config.store.seedColor) < root.liveMinDeltaE) {
+                    // 색 변화가 작다: 건드리지 않는다
+                } else {
+                    GlobalStates.schemeFadeMs = root.fromLive ? root.liveFadeMs : 900
+                    Config.store.schemeAutoResolved = scheme
+                    if (!root.onlyScheme) Config.store.seedColor = seed
+                }
                 root.extracting = false
+                probeGiveUp.stop()
                 unloadImage(root.probeUrl)
                 probeWin.visible = false
             }
         }
     }
-    Timer { id: probeGiveUp; interval: 8000; onTriggered: { root.extracting = false; probeWin.visible = false } }
+    Timer { id: probeGiveUp; interval: 8000
+        onTriggered: {
+            root.extracting = false; probeWin.visible = false
+            // Hillview 프레임을 못 받았으면(막 켜져서 아직 없음 등) 5초 뒤 다시, 5번까지
+            if (root.fromLive && root.liveActive && root.liveRetries < 5) { root.liveRetries++; liveRetry.restart() }
+        } }
+    Timer { id: liveRetry; interval: 5000; onTriggered: root.extractLive() }
 
     // ---------------------------------------------------------------- 고르기 창
     function toggle() { if (win.shown) close(); else open() }

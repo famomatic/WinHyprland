@@ -27,7 +27,7 @@ QtObject {
     property var schemeFrom: null
     property var schemePrev: null      // 바로 전 목표 색
     property real blend: 1
-    property NumberAnimation blendAnim: NumberAnimation { target: root; property: "blend"; from: 0; to: 1; duration: 900; easing.type: Easing.InOutQuad }
+    property NumberAnimation blendAnim: NumberAnimation { target: root; property: "blend"; from: 0; to: 1; duration: GlobalStates.schemeFadeMs; easing.type: Easing.InOutQuad }
     onTargetSchemeChanged: {
         if (!targetScheme) return
         if (schemePrev) {

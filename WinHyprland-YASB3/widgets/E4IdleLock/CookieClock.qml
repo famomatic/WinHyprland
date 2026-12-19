@@ -25,7 +25,7 @@ Item {
     readonly property real cx: size / 2
     readonly property string shapeName: (Config.store.desktopCookieSine ? "SineCookie:" : "MaterialCookie:") + Math.max(3, sides)
     readonly property color colBg: Appearance.colors.colPrimaryContainer
-    readonly property color colOnBg: ColorUtils.mix(Appearance.colors.colSecondary, Appearance.colors.colPrimaryContainer, 0.15)
+    readonly property color colOnBg: ColorUtils.ensureContrast(ColorUtils.mix(Appearance.colors.colSecondary, Appearance.colors.colPrimaryContainer, 0.15), colBg, 4.5)
     readonly property color colInfo: ColorUtils.mix(Appearance.colors.colPrimary, Appearance.colors.colPrimaryContainer, 0.55)
 
     // ---- 쿠키 판 (계속 돌기 설정이면 30초에 한 바퀴)

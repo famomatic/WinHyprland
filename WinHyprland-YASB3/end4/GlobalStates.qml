@@ -33,6 +33,8 @@ QtObject {
     })
     function weatherKo(text) { const t = String(text || ""); return weatherKoMap[t] !== undefined ? weatherKoMap[t] : t }
     property int wallpaperRev: 0
+    // 테마 색이 바뀔 때 새 색으로 넘어가는 시간(ms). 평소 0.9초, Hillview 하늘색을 따라갈 때는 길게 (E4WallpaperSelector 가 정한다)
+    property int schemeFadeMs: 900
     // 배경화면 파일(TranscodedWallpaper)은 늘 같은 경로라, 그림을 읽는 곳은 경로 뒤에 ?wallBust 를 붙여 옛 그림을 쓰지 않게 한다.
     // 배경화면이 바뀐 뒤 Windows 가 파일을 쓰는 시점이 들쭉날쭉해서 E4WallpaperSelector 가 몇 번에 나눠 올린다
     property int wallBust: 0
