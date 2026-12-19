@@ -37,7 +37,13 @@ Item {
             cache: false
             sourceSize.width: 640
             // 같은 경로라 Qt 가 옛 그림을 쓰지 않도록 ?번호 를 붙인다. Windows 가 새 그림을 쓰는 데 걸리는 시간이 들쭉날쭉해서 세 번 다시 읽는다
-            source: GlobalStates.wallUrl
+            source: GlobalStates.liveOn ? "" : GlobalStates.wallUrl
+        }
+        // 동적 배경이 있으면 그 스냅샷을 쓴다 (livebackdrop.exe). 위치와 크기는 정적 그림과 같다
+        LiveImage {
+            x: wall.x; y: wall.y; width: wall.width; height: wall.height
+            visible: GlobalStates.liveOn
+            source: GlobalStates.liveOn ? GlobalStates.liveUrl : ""
         }
     }
     Item {

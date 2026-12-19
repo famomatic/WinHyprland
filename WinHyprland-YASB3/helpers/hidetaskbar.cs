@@ -1,5 +1,5 @@
 // hidetaskbar.cs - Windows 작업 표시줄을 완전히 숨기고, 다시 나타나면 곧바로 또 숨긴다.
-//   hidetaskbar.exe          숨기기 (계속 실행되며 감시. 하나만 실행된다)
+//   hidetaskbar.exe          숨기기 (계속 실행되며 감시. 하나만 실행된다). YASB 가 꺼지면 작업 표시줄을 되살리고 스스로 끝난다
 //   hidetaskbar.exe show     되돌리기 (감시 중인 것을 끝내고, 작업 표시줄을 다시 보이고, 자동 숨기기를 끈다)
 // 탐색기를 바꾸지 않고 창만 숨긴다. 탐색기가 다시 시작돼도 감시가 다시 숨긴다.
 // 빌드: csc /nologo /target:winexe /out:hidetaskbar.exe hidetaskbar.cs   (C# 5, .NET Framework 4)
@@ -103,8 +103,21 @@ static class HideTaskbar
                 }
                 catch (Exception) { }
             };
+            // YASB 가 한 번이라도 떴다가 사라지면(꺼짐, 강제 종료) 작업 표시줄을 되살리고 끝낸다.
+            // 로그인 때 YASB 보다 먼저 떠도 되도록 처음 120초는 기다리고, 그때까지 YASB 가 안 뜨면 그대로 되살리고 끝낸다
+            var started = Stopwatch.StartNew();
+            var sinceCheck = Stopwatch.StartNew();
+            bool sawYasb = false; int missing = 0;
             while (true)
             {
+                if (sinceCheck.ElapsedMilliseconds >= 1500)
+                {
+                    sinceCheck.Restart();
+                    bool alive = Process.GetProcessesByName("yasb").Length > 0;
+                    if (alive) { sawYasb = true; missing = 0; }
+                    else if (sawYasb) { if (++missing >= 2) break; }
+                    else if (started.ElapsedMilliseconds > 120000) break;
+                }
                 var bars = Taskbars();
                 if (bars.Count > 0 && !autoHideSet) { SetAutoHide(true); autoHideSet = true; }
                 if (bars.Count == 0) autoHideSet = false;   // 탐색기가 다시 시작되는 중
@@ -113,5 +126,6 @@ static class HideTaskbar
                 Thread.Sleep(400);
             }
         }
+        return 0;   // 끝날 때 ProcessExit 가 작업 표시줄을 되살린다
     }
 }

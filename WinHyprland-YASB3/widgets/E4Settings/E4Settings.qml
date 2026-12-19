@@ -27,6 +27,45 @@ Item {
 
     WindowsTheme { id: winTheme }
     Process { id: runner; shell: true }
+
+    // ---- 작업 표시줄 숨기기 / Astur 워크스페이스 모드 (설정 값이 바뀌거나 YASB 가 켜질 때 적용)
+    readonly property string taskbarExe: Environment.value("APPDATA") + "\\Astur\\hidetaskbar.exe"
+    Process { id: tbWatch; shell: false }                       // 숨기는 동안 계속 도는 감시 (YASB 가 꺼지면 스스로 되살리고 끝난다)
+    Process { id: tbShow; shell: false }
+    Process { id: tbBuild; shell: true; timeout: 60000; onFinished: root.applyTaskbar() }
+    property int tbBuilds: 0
+    function applyTaskbar() {
+        if (!root.primary) return
+        if (!FileStore.exists(root.taskbarExe)) {
+            // 도우미가 없으면 한 번 만들어 본다 (helpers\hidetaskbar.cs -> %APPDATA%\Astur\hidetaskbar.exe). 3번까지만
+            const csc = Environment.value("WINDIR") + "\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe"
+            if (root.tbBuilds >= 3 || !FileStore.exists(csc)) return
+            root.tbBuilds++
+            const dir = Environment.value("APPDATA") + "\\Astur"
+            tbBuild.command = 'if not exist "' + dir + '" mkdir "' + dir + '" & "' + csc + '" /nologo /target:winexe "/out:' + root.taskbarExe + '" "' + FileStore.resolve("helpers\\hidetaskbar.cs") + '"'
+            tbBuild.run()
+            return
+        }
+        if (root.cfg.hideTaskbar) {
+            if (!tbWatch.running) { tbWatch.command = [root.taskbarExe]; tbWatch.run() }
+        } else {
+            if (tbWatch.running) tbWatch.kill()
+            tbShow.command = [root.taskbarExe, "show"]
+            tbShow.run()
+        }
+    }
+    Process { id: asturSet; shell: false }
+    function applyAstur() {
+        if (!root.primary) return
+        const mode = root.cfg.asturWorkspaceMode === "shared" ? "shared" : "per_monitor"
+        asturSet.command = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+                            "-File", FileStore.resolve("helpers\\astur-set.ps1"), "-Key", "workspace_mode", "-Value", mode]
+        asturSet.run()
+    }
+    Connections { target: Config.store
+        function onHideTaskbarChanged() { root.applyTaskbar() }
+        function onAsturWorkspaceModeChanged() { root.applyAstur() } }
+    Timer { interval: 4000; running: root.primary; onTriggered: { root.applyTaskbar(); root.applyAstur() } }
     AudioOutput { id: audioOut }
     // 스펙트럼 장치 선택지: Windows 기본 + 지금 쓸 수 있는 출력 장치 (이미 골라 둔 장치가 목록에 없어도 남겨 둔다)
     readonly property var audioDeviceOptions: {
@@ -1069,6 +1108,8 @@ Item {
                         ButtonRow { title: "위치 처음으로"; label: "되돌리기"; icon: "restart_alt"; onActivated: root.cfg.desktopWidgetsJson = "{}" }
                         SwitchRow { title: "유리 바탕"; desc: "카드 뒤에 흐린 배경화면을 깐다"; checked: root.cfg.desktopBlurWidgets; onToggled: root.cfg.desktopBlurWidgets = !root.cfg.desktopBlurWidgets }
                         SliderRow { visible: root.cfg.desktopBlurWidgets; title: "유리 흐림"; from: 8; to: 64; unit: ""; value: root.cfg.desktopWidgetBlur; onMoved: (v) => root.cfg.desktopWidgetBlur = v }
+                        SwitchRow { title: "동적 배경 비치기"; desc: "Hillview 같은 동적 배경을 유리 카드 뒤에 실시간으로 비춘다 (없으면 정적 배경). 유리 바탕이나 유리 카드가 켜져 있어야 한다"; checked: root.cfg.desktopLiveBackdrop; onToggled: root.cfg.desktopLiveBackdrop = !root.cfg.desktopLiveBackdrop }
+                        SliderRow { visible: root.cfg.desktopLiveBackdrop; title: "비치는 갱신 속도"; desc: "낮을수록 가볍다"; from: 2; to: 15; unit: " fps"; value: root.cfg.desktopLiveFps; onMoved: (v) => root.cfg.desktopLiveFps = v }
                         SwitchRow { title: "유리 카드"; desc: "흐린 배경 위에 주색 빛과 밝은 테두리"; checked: root.cfg.desktopGlass; onToggled: root.cfg.desktopGlass = !root.cfg.desktopGlass }
                         SwitchRow { title: "카드 그림자"; checked: root.cfg.desktopWidgetShadow; onToggled: root.cfg.desktopWidgetShadow = !root.cfg.desktopWidgetShadow }
                         SliderRow { title: "위젯 배율"; desc: "0 이면 자동 (온라인 프리셋은 만든 사람 화면 크기에 맞춰 키운다)"; from: 0; to: 2; step: 0.05; decimals: 2
@@ -1253,6 +1294,12 @@ Item {
                             onMoved: (v) => root.cfg.screenFrameThickness = v }
                         SwitchRow { title: "바탕화면 오른쪽 클릭 메뉴"; desc: "바탕화면 위에 투명한 판을 깔아 클릭을 받는다. 켜 두면 바탕화면 아이콘은 누를 수 없다"
                             checked: root.cfg.desktopMenu; onToggled: root.cfg.desktopMenu = !root.cfg.desktopMenu }
+                        Section { text: "창 관리" }
+                        SwitchRow { title: "작업 표시줄 숨기기"; desc: "Windows 작업 표시줄을 숨긴다. YASB 가 꺼지면 자동으로 다시 나타난다"; checked: root.cfg.hideTaskbar
+                            onToggled: root.cfg.hideTaskbar = !root.cfg.hideTaskbar }
+                        ChoiceRow { title: "Astur 워크스페이스"; desc: "모니터마다 따로 1~10번을 갖거나, 모든 모니터를 묶어 같이 바꾼다 (astur.conf 에 바로 쓴다)"; current: root.cfg.asturWorkspaceMode
+                            options: [{ v: "per_monitor", t: "모니터마다 따로" }, { v: "shared", t: "모든 모니터 묶기" }]
+                            onPicked: (v) => root.cfg.asturWorkspaceMode = v }
                         SwitchRow { title: "드롭 선반"; desc: "화면 오른쪽 가장자리 가운데로 파일을 끌어 오면 잠깐 올려 둘 수 있다"; checked: root.cfg.dropover
                             onToggled: root.cfg.dropover = !root.cfg.dropover }
                     }
@@ -1279,12 +1326,13 @@ Item {
                                 wrapMode: Text.Wrap
                                 color: FileStore.exists(root.idleHelper) ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnErrorContainer
                                 text: FileStore.exists(root.idleHelper)
-                                    ? "입력이 없으면 end4 잠금 화면을 띄우고, 키보드나 마우스를 건드리면 진짜 Windows 잠금으로 넘긴다. 진짜 잠금이 아니므로 Windows 자동 잠금(화면 보호기 / 절전 후 로그인)은 켜 둔다."
+                                    ? "입력이 없으면 end4 대기 화면을 띄운다. 마우스를 움직이면 어두워졌던 화면만 밝아지고, 클릭하거나 키를 누르면 화면이 위로 올라가며 진짜 Windows 잠금으로 넘어간다. 진짜 잠금이 아니므로 Windows 자동 잠금(화면 보호기 / 절전 후 로그인)은 켜 둔다."
                                     : "입력 감시 도우미가 없다: " + root.idleHelper + "\n가이드 5-C 의 idlewatch 만들기를 따라 하고 YASB 를 다시 켠다."
                             }
                         }
                         SwitchRow { title: "대기 화면 쓰기"; checked: root.cfg.idleLock; onToggled: root.cfg.idleLock = !root.cfg.idleLock }
                         SliderRow { title: "띄우기까지"; from: 1; to: 30; unit: "분"; value: root.cfg.idleLockMinutes; onMoved: (v) => root.cfg.idleLockMinutes = v }
+                        SliderRow { title: "어둡게 하기까지"; desc: "입력이 이만큼 없으면 대기 화면이 어두워진다. 마우스를 움직이면 바로 밝아진다 (모니터 밝기는 그대로)"; from: 1; to: 60; unit: "분"; value: root.cfg.idleDimMinutes; onMoved: (v) => root.cfg.idleDimMinutes = v }
                         SwitchRow { title: "음악·영상 재생 중에는 띄우지 않기"; checked: root.cfg.idleLockSkipMedia; onToggled: root.cfg.idleLockSkipMedia = !root.cfg.idleLockSkipMedia }
                         ButtonRow { title: "미리보기"; desc: "잠그지 않고 모양만 본다. 아무 곳이나 누르면 닫힘"; label: "보기"; icon: "visibility"
                             onActivated: { win.visible = false; GlobalStates.idleLockPreviewRequested() } }

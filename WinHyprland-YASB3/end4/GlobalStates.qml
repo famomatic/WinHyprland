@@ -45,6 +45,17 @@ QtObject {
     }
     // 바탕화면 위젯 배율 (프리셋 화면 크기에 맞춘 값). 유리 바탕이 배경화면 자리를 맞출 때 쓴다
     property real deskScale: 1
+    // 동적 배경 비추기(livebackdrop.exe): 내보낸 그림 폴더, 모니터 번호, 새 그림이 나올 때마다 오르는 번호. liveOn 이면 유리 카드는 이 그림을 쓴다
+    property string liveDirWin: ""
+    property int liveIdx: 0
+    property int liveRev: 0
+    property bool liveOn: false
+    // Hillview 가 잠금 화면 바로 아래에 맨 위 창으로 올라와 있다 (E4IdleLock 이 켜고 끈다). 켜져 있으면 락 배경이 투명해져 그대로 비친다
+    property bool hvLifted: false
+    // Hillview 가 내보내는 HTTP 주소(있으면 우선). 비어 있으면 livebackdrop.exe 의 파일을 쓴다
+    property string liveBase: ""
+    readonly property string liveUrl: liveBase !== "" ? liveBase + "/frame/" + liveIdx + ".jpg?" + liveRev
+        : liveDirWin === "" ? "" : "file:///" + liveDirWin.split("\\").join("/") + "/live_" + liveIdx + ".jpg?" + liveRev
     // 배경화면 폴더를 안 정하면 사진 폴더 전체가 잡히므로 스크린샷·카메라 사진은 뺀다
     function wallpaperImages(list, folderSet) {
         if (folderSet) return list
@@ -58,7 +69,12 @@ QtObject {
     signal idleLockNowRequested()
     signal dropoverRequested()
     // 잠금 화면 위에서 마우스를 움직이거나 눌렀다 (주 모니터 위젯이 처리)
-    signal idleLockInput()
+    // 대기 화면에서 입력이 있었다. kind: m 마우스 움직임, c 클릭, k 키. (움직임은 밝기만 되돌리고, 클릭·키만 잠금으로 넘어간다)
+    signal idleLockEvent(string kind)
+    // 위로 밀어 올리는 애니메이션을 시작하라
+    signal idleLockSlideRequested()
+    // 입력이 오래 없어 대기 화면을 어둡게 한다
+    property bool idleDim: false
     signal settingsRequested()
     // 미디어 패널: centerX 는 패널을 맞출 화면 가로 위치 (바의 미디어 위젯 가운데)
     signal mediaPanelRequested(string screenName, real centerX)

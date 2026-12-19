@@ -103,7 +103,7 @@ Item {
     readonly property real wscale: Config.store.desktopWidgetScale > 0 ? Config.store.desktopWidgetScale
         : saved._base ? Math.max(0.5, Math.min(root.Screen.width / saved._base.w, root.Screen.height / saved._base.h)) : 1
     onWscaleChanged: { GlobalStates.deskScale = wscale; root.moving = true; moveOff.restart() }
-    Component.onCompleted: { GlobalStates.deskScale = wscale; if (barInset > 0) lastInset = barInset }
+    Component.onCompleted: { GlobalStates.deskScale = wscale; if (barInset > 0) lastInset = barInset; GlobalStates.liveDirWin = root.liveDir }
     // 화면 아래에 붙는 소리 막대 (고리 모양 말고는 화면 너비로 바닥에)
     readonly property bool vizFlat: Config.store.desktopVisualizerStyle !== "ring"
     // 위치가 바뀌면 (끌기 말고) 잠깐 움직임을 켠다
@@ -139,6 +139,9 @@ Item {
                 flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnBottomHint | Qt.NoDropShadowWindowHint
                     | (root.typing.indexOf(slot.key) >= 0 ? 0 : Qt.WindowDoesNotAcceptFocus)
                 onVisibleChanged: if (visible) root.sinkCatcher()
+                // Win+D(바탕화면 보기)가 위젯 창을 최소화하므로, 접히면 바로 되돌리고 다시 맨 아래로 내린다
+                onVisibilityChanged: if (win.visibility === Window.Minimized) unminimize.restart()
+                Timer { id: unminimize; interval: 50; onTriggered: { if (win.visibility === Window.Minimized) win.visibility = Window.Windowed; win.lower(); root.sinkCatcher() } }
                 Component.onCompleted: { const w = root.wins; w[slot.key] = win; root.wins = w }
                 // 카드 그림자가 잘리지 않게 둘레 여백
                 readonly property bool isCard: root.carded.indexOf(slot.key) >= 0
@@ -329,7 +332,72 @@ Item {
         onFinished: if (FileStore.exists(root.hookExe)) hookStart.restart()
     }
     Timer { id: hookStart; interval: 500; onTriggered: hook.run() }
-    Component.onDestruction: if (hook.running) hook.kill()
+    Component.onDestruction: { if (hook.running) hook.kill(); if (live.running) live.kill() }
+
+    // ---- 동적 배경 비추기: livebackdrop.exe 가 동적 배경(Hillview 등) 창을 작은 그림으로 내보내면 유리 카드가 그걸 흐려 깐다
+    readonly property string liveExe: Environment.value("APPDATA") + "\\Astur\\livebackdrop.exe"
+    readonly property string liveDir: Environment.value("LOCALAPPDATA") + "\\YASB\\end4-live"
+    readonly property bool liveWanted: root.primary && root.on && Config.store.desktopLiveBackdrop && (Config.store.desktopBlurWidgets || Config.store.desktopGlass)
+    property int liveFails: 0
+    property int liveBuilds: 0
+    // Hillview 가 직접 내보내는 작은 그림(localhost HTTP)이 있으면 그걸 쓰고, 없을 때만 아래 livebackdrop.exe 를 띄운다
+    property bool liveHttp: false
+    readonly property string liveBase: "http://127.0.0.1:" + Config.store.desktopLiveApiPort
+    function probeLive() {
+        const x = new XMLHttpRequest()
+        x.onreadystatechange = function () {
+            if (x.readyState !== XMLHttpRequest.DONE) return
+            const ok = x.status === 200
+            if (root.liveHttp !== ok) root.liveHttp = ok
+        }
+        x.open("GET", root.liveBase + "/info")
+        x.send()
+    }
+    Timer { interval: 3000; repeat: true; running: root.liveWanted; triggeredOnStart: true; onTriggered: root.probeLive() }
+    onLiveHttpChanged: {
+        GlobalStates.liveBase = liveHttp ? liveBase : ""
+        if (liveHttp && live.running) live.kill()
+        if (!liveHttp) GlobalStates.liveOn = false
+    }
+    Process {
+        id: live
+        command: root.liveWanted && !root.liveHttp ? [root.liveExe, Config.store.desktopLiveTitle, root.liveDir, String(Math.max(1, Math.min(30, Config.store.desktopLiveFps))), "480", "0,0"] : ""
+        shell: false
+    }
+    // 켜져 있어야 하는데 안 돌고 있으면 3초마다 다시 띄운다 (처음 시작, 죽었을 때, 설정이 바뀌어 껐을 때). 계속 죽으면 20번까지만
+    Timer {
+        interval: 3000; repeat: true; running: root.liveWanted
+        onTriggered: if (!root.liveHttp && !live.running && FileStore.exists(root.liveExe) && root.liveFails < 20) { root.liveFails++; live.run() }
+    }
+    onLiveWantedChanged: if (!liveWanted) { if (live.running) live.kill(); GlobalStates.liveOn = false } else liveFails = 0
+    // fps 나 창 제목이 바뀌면 끄고, 위 감시가 새 값으로 다시 띄운다
+    Connections { target: Config.store
+        function onDesktopLiveFpsChanged() { if (live.running) live.kill() }
+        function onDesktopLiveTitleChanged() { if (live.running) live.kill() } }
+    // 도우미가 없으면 만들어 본다 (helpers\livebackdrop.cs -> %APPDATA%\Astur\livebackdrop.exe). 3번까지만
+    Process { id: liveBuild; shell: true; timeout: 60000 }
+    Timer {
+        interval: 2000; repeat: true; running: root.liveWanted && !FileStore.exists(root.liveExe)
+        onTriggered: {
+            if (liveBuild.running || root.liveBuilds >= 3) return
+            const csc = Environment.value("WINDIR") + "\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+            if (!FileStore.exists(csc)) return
+            root.liveBuilds++
+            const dir = Environment.value("APPDATA") + "\Astur"
+            liveBuild.command = 'if not exist "' + dir + '" mkdir "' + dir + '" & "' + csc + '" /nologo /target:winexe /r:System.Drawing.dll "/out:' + root.liveExe + '" "' + FileStore.resolve("helpers\livebackdrop.cs") + '"'
+            liveBuild.run()
+        }
+    }
+    // 새 그림 번호를 올린다 (그림 파일이 있을 때만 동적 배경으로 본다). 그림이 없으면 정적 배경으로 돌아간다
+    Timer {
+        interval: Math.max(66, Math.round(1000 / Math.max(1, Config.store.desktopLiveFps)))
+        repeat: true; running: root.liveWanted
+        onTriggered: {
+            const ok = root.liveHttp || FileStore.exists(root.liveDir + "\\live_0.jpg")
+            if (GlobalStates.liveOn !== ok) GlobalStates.liveOn = ok
+            if (ok) GlobalStates.liveRev++
+        }
+    }
     Timer {
         interval: 1500; running: root.primary
         onTriggered: {
@@ -368,6 +436,8 @@ Item {
         onWidthChanged: if (width !== root.Screen.width) catcherFit.restart()
         onHeightChanged: if (height !== wantH) catcherFit.restart()
         onVisibleChanged: if (visible) { catcherFit.restart(); restackTimer.restart() }
+        onVisibilityChanged: if (catcher.visibility === Window.Minimized) catcherUnmin.restart()
+        Timer { id: catcherUnmin; interval: 50; onTriggered: { if (catcher.visibility === Window.Minimized) catcher.visibility = Window.Windowed; catcher.lower() } }
         Timer { id: catcherFit; interval: 30; onTriggered: catcher.fitSize() }
 
         // ---- 배경화면 효과

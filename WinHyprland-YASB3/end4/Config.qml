@@ -20,6 +20,10 @@ QtObject {
         property string schemeAutoResolved: "tonalspot"
         // 테마 색을 Astur 창 테두리·런처 색으로도 맞춘다 (astur.conf 끝에 묶음을 쓴다)
         property bool asturSync: true
+        // Windows 작업 표시줄 숨기기 (hidetaskbar.exe). YASB 가 꺼지면 도우미가 작업 표시줄을 되살리고 끝난다
+        property bool hideTaskbar: true
+        // Astur 워크스페이스: per_monitor = 모니터마다 따로, shared = 모든 모니터를 묶어서 같이 (astur.conf 의 workspace_mode)
+        property string asturWorkspaceMode: "per_monitor"
         property bool darkMode: true
         // 바/패널 배경 투명도 (0 = 불투명, 0.3 정도면 반투명)
         property real backgroundTransparency: 0.12
@@ -221,6 +225,11 @@ QtObject {
         property string desktopClockStyleLocked: ""
         // 유리 카드 (원본 glass): 흐린 배경 위에 주색 빛을 얹고 가장자리를 밝힌다
         property bool desktopGlass: false
+        // 동적 배경(Hillview 등)을 유리 카드 뒤에 실시간으로 비춘다. 창 제목이 맞는 동적 배경이 없으면 저절로 정적 배경으로 돌아간다
+        property bool desktopLiveBackdrop: false
+        property int desktopLiveFps: 6
+        property int desktopLiveApiPort: 47931
+        property string desktopLiveTitle: "Hillview"
         // 배경 흐림 범위: 100 | 50 | 25 (화면의 몇 %), 흐리는 쪽 left | right
         property string bgBlurSplit: "100"
         property string bgBlurSide: "left"
@@ -281,6 +290,8 @@ QtObject {
         // 가짜 대기 잠금 화면: 이 시간 동안 입력이 없으면 end4 잠금 화면을 띄우고, 건드리면 진짜 Windows 잠금으로
         property bool idleLock: true
         property int idleLockMinutes: 5
+        // 입력이 이만큼(분) 없으면 대기 화면을 어둡게 한다. 마우스를 움직이면 바로 밝아진다
+        property int idleDimMinutes: 10
         // 음악·영상이 재생 중이면 띄우지 않는다
         property bool idleLockSkipMedia: true
     }

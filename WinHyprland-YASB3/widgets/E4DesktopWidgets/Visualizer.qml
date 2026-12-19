@@ -26,20 +26,59 @@ Item {
         source: Config.store.audioSource !== "" ? Config.store.audioSource : "auto"
         bands: root.levelBands
         framerate: Math.max(10, Math.min(60, Config.store.desktopVisualizerFps))
-        running: root.visible
+        running: root.visible && !root.kick
+        // 기본값(50~12000Hz, 자동 이득)은 오른쪽이 비고 작은 소리도 피크를 찍는다. 가청 전체를 쓰고 자동 이득은 끈다
+        freqMin: 20
+        freqMax: 20000
+        autoGain: false
         // 설정 앱 값(0.5~3)을 서비스 값(0~100, 50 이 보통)으로 바꾼다
         sensitivity: Math.max(0, Math.min(100, Math.round(Config.store.desktopVisualizerSensitivity * 40)))
         smoothness: 35
     }
+    // 막대 수·민감도·갱신 속도가 실행 중에 바뀌면(프리셋 전환) 소리 입력이 멈춘 채 남는 일이 있어, 잠깐 껐다 켠다.
+    // 또 음악이 재생 중인데 값이 한참 0 이면 같은 방식으로 다시 시작한다
+    property bool kick: false
+    Timer { id: kickOff; interval: 250; onTriggered: root.kick = false }
+    function restartInput() { if (!root.visible) return; root.kick = true; kickOff.restart() }
+    Timer { id: kickDebounce; interval: 400; onTriggered: root.restartInput() }
+    Connections { target: lv
+        function onBandsChanged() { kickDebounce.restart() }
+        function onSensitivityChanged() { kickDebounce.restart() }
+        function onFramerateChanged() { kickDebounce.restart() } }
+    // 진단용 (원인 찾으면 지운다): 단계마다 시각을 남긴다
+    function dbg(m) { console.warn("VIZDBG " + new Date().toISOString().substr(11, 12) + " " + m + " vis=" + root.visible + " run=" + lv.running + " play=" + lv.playing + " bands=" + lv.bands + " np=" + np.playing) }
+    Connections { target: lv
+        function onRunningChanged() { root.dbg("running") }
+        function onPlayingChanged() { root.dbg("playing") } }
+    onVisibleChanged: dbg("visible")
+    Component.onCompleted: dbg("created")
+    Component.onDestruction: dbg("destroyed")
+    onKickChanged: dbg("kick " + kick)
+    property int idleTicks: 0
+    Timer {
+        interval: 1000; repeat: true; running: root.visible && np.playing && !lv.playing
+        onTriggered: { root.idleTicks++; if (root.idleTicks >= 5) { root.idleTicks = 0; root.restartInput() } }
+        onRunningChanged: if (!running) root.idleTicks = 0
+    }
     // 분석 칸 사이를 선형으로 이어서 계단 없이 부드럽게
+    // 주파수 영역 보정: 위쪽 분석 칸 일부(freqSpan 밖)는 소리가 거의 없어 버리고 나머지를 화면 전체에 편다.
+    // 분석 값은 선형이라 작은 소리가 0 에 붙으므로 dB 눈금(dbFloor~dbCeil)으로 바꿔 그린다.
+    // 위쪽으로 갈수록 dB 를 더해(highTilt) 고음이 묻히지 않게 한다
+    readonly property real freqSpan: 0.9
+    readonly property real highTilt: 0
+    readonly property real dbFloor: -60
+    readonly property real dbCeil: -6
     function lvl(i) {
         const L = lv.levels
         if (!L || L.length === 0) return 0
         const n = Math.max(1, root.bands - 1)
-        const pos = Math.max(0, Math.min(L.length - 1, i * (L.length - 1) / n))
+        const t = Math.max(0, Math.min(1, i / n))
+        const pos = t * (L.length - 1) * root.freqSpan
         const lo = Math.floor(pos), hi = Math.min(L.length - 1, lo + 1), f = pos - lo
         const g = (k) => Math.max(0, Math.min(1, L[k]))
-        return g(lo) * (1 - f) + g(hi) * f
+        const raw = g(lo) * (1 - f) + g(hi) * f
+        const db = 20 * Math.log(Math.max(raw, 1e-4)) / Math.LN10 + root.highTilt * t
+        return Math.max(0, Math.min(1, (db - root.dbFloor) / (root.dbCeil - root.dbFloor)))
     }
     readonly property var tones: style === "aurora" ? [Appearance.colors.colPrimary, Appearance.colors.colTertiary, Appearance.colors.colSecondary]
         : style === "dots" ? [Appearance.colors.colOnSurface, Appearance.colors.colPrimary, Appearance.colors.colError]

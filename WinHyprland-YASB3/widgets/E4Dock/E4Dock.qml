@@ -57,6 +57,8 @@ Item {
         trigger.y = Math.round(s.virtualY + s.height - 6)
         // 화면 테두리(end4 Frame)가 맨 아래 8px 를 같이 덮는다. 위에 있어야 마우스를 받는다
         if (trigger.visible) trigger.raise()
+        // 독 본체도 같다. TOPMOST 표시만 있고 실제 순서는 일반 창 밑으로 밀려 있을 수 있어 다시 맨 위로 올린다
+        if (dockWin.visible) dockWin.raise()
     }
     Component.onCompleted: Qt.callLater(place)
     // 설정 다시 읽기(테마·프리셋 적용) 뒤에는 화면 정보가 늦게 들어오므로 몇 번 더 자리를 잡는다

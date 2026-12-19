@@ -28,13 +28,28 @@ Item {
     implicitWidth: visible ? group.implicitWidth : 0
     implicitHeight: group.implicitHeight
 
+    // 분석기는 맨 위 10% 칸이 늘 비므로 그만큼 더 분석하고, 비는 칸은 버린다. 소리 크기는 dB 눈금으로 편다
+    readonly property int total: Math.ceil(root.settings.bands / 0.9)
+    readonly property int skip: root.mirrored ? root.total - root.settings.bands : 0
+    function level(i) {
+        const L = lv.levels
+        const k = i + root.skip
+        if (!lv.playing || !L || L.length <= k) return 0
+        const db = 20 * Math.log(Math.max(L[k], 1e-4)) / Math.LN10
+        return Math.max(0, Math.min(1, (db + 60) / 54))
+    }
+
     AudioLevels {
         id: lv
         source: Config.store.audioSource !== "" ? Config.store.audioSource : "auto"
-        bands: root.settings.bands
+        bands: root.total
         reverse: root.mirrored     // 뒤집으면 고음이 왼쪽, 저음이 오른쪽
         sensitivity: root.settings.sensitivity
         smoothness: 50
+        // 기본값(50~12000Hz, 자동 이득)은 오른쪽이 비고 작은 소리도 피크를 찍는다. 가청 전체를 쓰고 자동 이득은 끈다
+        freqMin: 20
+        freqMax: 20000
+        autoGain: false
         framerate: Math.max(10, Math.min(60, Config.store.barVizFps))
         // 소리가 날 때만 분석한다 (playing 은 분석을 꺼도 계속 갱신된다)
         running: root.visible && lv.playing
@@ -49,7 +64,7 @@ Item {
             model: root.settings.bands
             delegate: Rectangle {
                 required property int index
-                readonly property real v: lv.playing && lv.levels && lv.levels.length > index ? lv.levels[index] : 0
+                readonly property real v: root.level(index)
                 anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                 width: root.settings.tickWidth
                 radius: width / 2

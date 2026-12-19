@@ -33,7 +33,7 @@ Item {
         visible: !card.plain
         radius: card.radius
         color: card.frosted ? ColorUtils.transparentize(Appearance.colors.colPrimaryContainer, 0.7)
-            : card.glass ? ColorUtils.transparentize(Appearance.colors.colLayer1, 0.45) : card.tone
+            : card.glass ? ColorUtils.transparentize(Appearance.colors.colLayer1, GlobalStates.liveOn ? 0.62 : 0.45) : card.tone
         border.width: card.frosted ? 1.5 : 0
         border.color: Qt.rgba(1, 1, 1, 0.28)
     }

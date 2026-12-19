@@ -27,7 +27,7 @@ Item {
     WallpaperLibrary {
         id: lib
         folders: Config.store.wallpaperFolder !== "" ? [Config.store.wallpaperFolder] : []
-        animation: Config.store.wallpaperAnimation
+        transition: Config.store.wallpaperAnimation
         onWallpaperSet: (path) => {
             root.rev++
             if (!root.primary) return
@@ -37,8 +37,18 @@ Item {
             if (root.pendingSeed !== "") { Config.store.seedColor = root.pendingSeed; root.pendingSeed = ""; root.extractColor(path, true) }
             else if (Config.store.autoColorFromWallpaper) root.extractColor(path)
             if (Config.store.lockScreenSync) root.syncLockScreen(path)
+            // 모니터 배율이 다르면 바꾼 직후 Windows 배경이 1/배율 폭 타일로 틀어지는 일이 있어, 전환이 끝난 뒤 같은 그림을 한 번 더 지정한다
+            fixPath = String(path); fixTimer.restart()
         }
     }
+    property string fixPath: ""
+    Timer { id: fixTimer; interval: 2500; onTriggered: {
+        if (root.fixPath === "") return
+        fixProc.command = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+                           "-File", FileStore.resolve("helpers\\fix-wallpaper.ps1"), root.fixPath]
+        fixProc.run()
+    } }
+    Process { id: fixProc; shell: false; timeout: 20000 }
     // 잠금 화면 그림
     Process {
         id: lockProc

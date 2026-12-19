@@ -29,6 +29,31 @@ Item {
     readonly property bool primary: root.Screen.virtualX === 0 && root.Screen.virtualY === 0
     readonly property bool barShown: root.Window.window ? root.Window.window.visible : false
 
+    // ---------------------------------------------------------------- Hillview 를 락 화면 바로 아래로 들어 올린다
+    // POST /lift/on 은 10초 임대라서 3초마다 갱신한다. YASB 가 멈추면 임대가 끝나 Hillview 창이 저절로 내려간다.
+    // 올라왔는지는 /info 의 lifted 로 안다. 안 올라오면(Hillview 없음) 락 화면은 지금처럼 정적 그림을 쓴다.
+    readonly property string hvBase: "http://127.0.0.1:" + Config.store.desktopLiveApiPort
+    property bool hvWanted: false
+    function hvCall(path, cb) {
+        const x = new XMLHttpRequest()
+        x.onreadystatechange = function () { if (x.readyState === XMLHttpRequest.DONE) cb(x.status, x.responseText) }
+        x.open(path === "/info" ? "GET" : "POST", root.hvBase + path)
+        if (path !== "/info") x.setRequestHeader("X-Hillview", "1")
+        x.send()
+    }
+    Timer { interval: 3000; repeat: true; running: root.hvWanted; onTriggered: root.hvCall("/lift/on", function () {}) }
+    Timer {
+        interval: 120; repeat: true; running: root.hvWanted
+        onTriggered: root.hvCall("/info", function (st, txt) {
+            let ok = false
+            if (st === 200) { try { ok = JSON.parse(txt).lifted === true } catch (e) { ok = false } }
+            if (root.hvWanted && GlobalStates.hvLifted !== ok) { GlobalStates.hvLifted = ok; console.warn("LOCK hillview lifted=" + ok) }
+        })
+    }
+    function hvStart() { if (!root.primary) return; hvWanted = true; hvCall("/lift/on", function () {}) }
+    function hvStop() { if (!root.primary || !hvWanted) return; hvWanted = false; hvCall("/lift/off", function () {}); GlobalStates.hvLifted = false }
+    Component.onDestruction: hvStop()
+
     PowerSession { id: session }
     NowPlaying { id: nowPlaying; positionInterval: 5000 }
 
@@ -40,6 +65,8 @@ Item {
     property bool previewing: false
     property real shownAt: 0
     property bool sessionLocked: false
+    property bool hasKinds: false       // 도우미가 입력 종류(E 줄)를 보내 준다
+    property bool sliding: false        // 위로 밀어 올리는 중
 
     Process {
         id: watcher
@@ -53,6 +80,9 @@ Item {
         // 한 줄: "입력 없던 밀리초,잠김(0/1)"
         onReceived: (value) => {
             const parts = String(value).split(",")
+            // 도우미가 입력 종류를 알려 준다: "V,2" (알림), "E,m|c|k" (마우스 움직임, 클릭, 키)
+            if (parts[0] === "V") { root.hasKinds = true; return }
+            if (parts[0] === "E") { root.onInput(parts[1] || "k"); return }
             const v = parseFloat(parts[0])
             if (isNaN(v)) return
             root.helperOk = true
@@ -79,8 +109,10 @@ Item {
             return
         }
         if (shownByMe) {
-            // 입력이 있었다 = idle 이 줄었다
-            if (Date.now() - shownAt > settings.graceMs && idleMs < lastIdleMs) userTouched()
+            // 입력이 오래 없으면 어둡게. 움직임이 있으면 idle 이 줄어 저절로 밝아진다 (onInput 은 바로 밝힌다)
+            GlobalStates.idleDim = !sliding && idleMs >= Config.store.idleDimMinutes * 60000
+            // 오래된 도우미(입력 종류를 안 보냄)면 예전처럼 idle 이 줄면 잠금으로 넘긴다
+            if (!hasKinds && Date.now() - shownAt > settings.graceMs && idleMs < lastIdleMs) onInput("k")
             return
         }
         if (!Config.store.idleLock || idleMs < limit) return
@@ -92,11 +124,31 @@ Item {
         shownByMe = true
         GlobalStates.idleLockChanged(true, preview)
     }
-    function userTouched() {
-        const wasPreview = previewing
-        shownByMe = false
-        if (!wasPreview) session.run("lock")
-        GlobalStates.idleLockChanged(false, wasPreview)
+    // 클릭이나 키: 화면을 위로 밀어 올린 뒤 진짜 Windows 잠금으로 넘어간다 (미리보기는 그냥 닫힌다)
+    function unlockSequence() {
+        if (sliding) return
+        sliding = true
+        GlobalStates.idleDim = false
+        GlobalStates.idleLockSlideRequested()
+        slideDone.restart()
+    }
+    Timer {
+        id: slideDone
+        interval: 520
+        onTriggered: {
+            const wasPreview = root.previewing
+            root.shownByMe = false
+            if (!wasPreview) session.run("lock")
+            GlobalStates.idleLockChanged(false, wasPreview)
+            root.sliding = false
+        }
+    }
+    // 입력 처리. 움직임은 밝기만 되돌리고, 클릭이나 키만 잠금으로 넘어간다
+    function onInput(kind) {
+        if (!primary || !shownByMe || sliding) return
+        if (Date.now() - shownAt < settings.graceMs) return
+        GlobalStates.idleDim = false
+        if (kind === "c" || kind === "k") unlockSequence()
     }
     Connections {
         target: GlobalStates
@@ -104,17 +156,11 @@ Item {
         function onIdleLockNowRequested() { if (root.primary && !root.shownByMe) root.show(false) }
         function onIdleLockChanged(shown, preview) {
             root.previewing = shown && preview
-            if (shown) root.openOverlay()
+            if (shown) { root.hvStart(); root.openOverlay() }
             else root.closeOverlay()
         }
-        function onIdleLockInput() { if (root.primary && root.shownByMe) root.userTouched() }
+        function onIdleLockEvent(kind) { root.onInput(kind) }
     }
-    // 미리보기는 idlewatch 가 없어도 클릭으로 닫힌다
-    function overlayInput() {
-        if (Date.now() - shownAt < settings.graceMs) return
-        GlobalStates.idleLockInput()
-    }
-
     // ---------------------------------------------------------------- 화면 (모니터마다)
     property date now: new Date()
     Timer { interval: 1000; running: win.visible; repeat: true; onTriggered: root.now = new Date() }
@@ -122,58 +168,80 @@ Item {
         const s = root.Screen
         win.x = s.virtualX; win.y = s.virtualY; win.width = s.width; win.height = s.height
         root.now = new Date()
+        win.sliding = false
+        win.slideY = 0
         win.visible = true
         win.shown = true
+        GlobalStates.idleDim = false
         shownAt = Date.now()
+        console.warn("LOCK open " + s.name + " live=" + GlobalStates.liveOn + " wall=" + (GlobalStates.wallUrl !== ""))
     }
     function closeOverlay() {
+        console.warn("LOCK close " + root.Screen.name)
         win.shown = false
         closeTimer.restart()
     }
-    Timer { id: closeTimer; interval: 400; onTriggered: if (!win.shown) win.visible = false }
+    Timer { id: closeTimer; interval: 400; onTriggered: if (!win.shown) { win.visible = false; root.hvStop() } }
 
     Window {
         id: win
         property bool shown: false
+        // 클릭·키로 위로 밀어 올릴 때 (Windows/iOS 처럼). 켤 때는 애니메이션 없이 제자리로
+        property bool sliding: false
+        property real slideY: 0
+        Behavior on slideY { enabled: win.sliding; NumberAnimation { duration: 480; easing.type: Easing.InOutCubic } }
+        Connections { target: GlobalStates; function onIdleLockSlideRequested() { win.sliding = true; win.slideY = -win.height } }
         visible: false
         transientParent: null
         title: "end4 Lock"
-        color: "black"
+        // 투명: Hillview 가 아래에 올라오면 그대로 비친다. 안 올라올 때는 아래 backdrop(테마 바탕색 + 정적 그림)이 화면을 완전히 덮는다
+        color: "transparent"
         flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
             | Qt.WindowDoesNotAcceptFocus
+        // 나중에 뜬 맨 위 창이 위에 오므로, Hillview 가 올라온 뒤 다시 락 화면을 그 위로 올린다
+        Connections { target: GlobalStates; function onHvLiftedChanged() { if (GlobalStates.hvLifted && win.visible) win.raise() } }
 
         Item {
             anchors.fill: parent
             opacity: win.shown ? 1 : 0
+            transform: Translate { y: win.slideY }
             Behavior on opacity { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
 
-            // 흐린 배경화면
+            // 정적 배경 (Hillview 가 안 올라올 때). 올라오면 서서히 투명해져 아래의 Hillview 가 비친다
             Item {
-                id: wall
+                id: backdrop
                 anchors.fill: parent
-                visible: false
-                layer.enabled: true; layer.smooth: true
+                opacity: GlobalStates.hvLifted && Config.store.lockWallpaper === "" ? 0 : 1
+                Behavior on opacity { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+                Rectangle { anchors.fill: parent; color: Appearance.m3colors.m3background }
+                // 흐린 배경화면. 효과(MultiEffect)는 쓰지 않는다: 4K 전체 화면 효과를 매 프레임 그리면 iGPU 가 100% 가 된다.
+                // 대신 아주 작은 크기(160px)로 읽은 그림을 부드럽게 늘려 흐린 배경을 만든다 (그리는 비용은 그림 한 장 값)
                 Image {
                     id: wallImg
                     anchors.fill: parent
                     fillMode: Image.PreserveAspectCrop
+                    smooth: true
                     cache: false
                     asynchronous: true
-                    sourceSize.width: 1280
+                    sourceSize.width: 160
+                    scale: win.shown ? 1 : 1.06
+                    Behavior on scale { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
+                    onStatusChanged: if (win.visible && status !== Image.Loading) console.warn("LOCK wall status=" + status + " " + root.Screen.name)
                     source: !win.visible ? "" : Config.store.lockWallpaper !== "" ? "file:///" + String(Config.store.lockWallpaper).replace(/\\/g, "/")
                         : GlobalStates.wallUrl
                 }
+                // 동적 배경(Hillview)이 있으면 그 작은 프레임을 정적 그림 대신 쓴다 (E4DesktopWidgets 가 프레임 번호를 올린다)
+                LiveImage {
+                    anchors.fill: parent
+                    visible: GlobalStates.liveOn && Config.store.lockWallpaper === ""
+                    // 위젯은 480px 이면 되지만 락 화면은 전체 화면이라 더 큰 프레임을 달라고 한다 (Hillview 의 ?w=, 락이 열려 있는 동안만 그려진다)
+                    source: visible && win.visible ? GlobalStates.liveUrl + (GlobalStates.liveBase !== "" ? "&w=1280" : "") : ""
+                    sourceWidth: 1280
+                }
+                Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.15) }
             }
-            MultiEffect {
-                anchors.fill: parent
-                source: wall
-                autoPaddingEnabled: false
-                blurEnabled: true; blur: 1; blurMax: 64
-                brightness: -0.15
-                scale: win.shown ? 1 : 1.06
-                Behavior on scale { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
-            }
-            Rectangle { anchors.fill: parent; color: ColorUtils.transparentize(Appearance.m3colors.m3background, 0.55) }
+            // 글자가 읽히도록 살짝만 덮는다 (Hillview 가 보일 때는 더 옅게: 빛이 죽지 않게)
+            Rectangle { anchors.fill: parent; color: ColorUtils.transparentize(Appearance.m3colors.m3background, GlobalStates.hvLifted && Config.store.lockWallpaper === "" ? 0.82 : 0.55) }
 
             // 가운데 모양 배경화면 (end4-pC centeredWallpaper): 잠금 화면에서는 단색 바탕 가운데에 그림을 모양으로 오려 보여 준다
             Rectangle {
@@ -260,7 +328,7 @@ Item {
                         spacing: 8
                         MaterialSymbol { anchors.verticalCenter: parent.verticalCenter; text: "lock"; fill: 1; iconSize: 20; color: Appearance.colors.colOnLayer1 }
                         StyledText { anchors.verticalCenter: parent.verticalCenter
-                            text: root.previewing ? "미리보기: 아무 곳이나 누르면 닫힘" : "아무 키나 누르면 잠금 해제 화면으로"
+                            text: root.previewing ? "미리보기: 클릭하거나 키를 누르면 닫힘" : "클릭하거나 키를 누르면 잠금 해제 화면으로"
                             color: Appearance.colors.colOnLayer1 }
                     }
                 }
@@ -284,16 +352,24 @@ Item {
                     }
                 }
             }
+
+            // 입력이 오래 없으면 서서히 어두워진다. 마우스를 움직이면 바로 밝아진다 (화면을 어둡게 하는 것일 뿐 모니터 밝기를 바꾸지는 않는다)
+            Rectangle {
+                anchors.fill: parent
+                color: "black"
+                opacity: GlobalStates.idleDim ? 0.78 : 0
+                Behavior on opacity { NumberAnimation { duration: GlobalStates.idleDim ? 3000 : 200; easing.type: Easing.OutCubic } }
+            }
         }
 
-        // 아무 곳이나 누르거나 마우스를 움직이면 (idlewatch 가 없어도 동작)
+        // 대기 화면 위의 마우스: 움직임은 밝기만 되돌리고, 누르면 위로 밀어 올린다 (idlewatch 가 없어도 동작)
         MouseArea {
             anchors.fill: parent
             hoverEnabled: true
             property point last: Qt.point(-1, -1)
-            onClicked: root.overlayInput()
+            onClicked: GlobalStates.idleLockEvent("c")
             onPositionChanged: (e) => {
-                if (last.x >= 0 && (Math.abs(e.x - last.x) + Math.abs(e.y - last.y)) > 12) root.overlayInput()
+                if (last.x >= 0 && (Math.abs(e.x - last.x) + Math.abs(e.y - last.y)) > 4) GlobalStates.idleLockEvent("m")
                 last = Qt.point(e.x, e.y)
             }
             onEntered: last = Qt.point(-1, -1)
